@@ -1,4 +1,4 @@
-use std::{collections, sync};
+use std::sync;
 
 use serde::{Deserialize, Serialize};
 
@@ -9,5 +9,5 @@ pub struct AppState {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AccountNames {
-    pub names: collections::HashSet<String>,
+    pub names: Vec<String>,
 }

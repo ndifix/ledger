@@ -1,7 +1,7 @@
 // backend/src/main.rs
 use axum::{Json, Router, extract, http::StatusCode, routing};
 use sqlx::{self, sqlite};
-use std::{collections::HashSet, sync};
+use std::sync;
 use tower_http::cors::CorsLayer;
 
 struct BackendState {
@@ -54,18 +54,19 @@ async fn init_appstate(db: sqlite::SqlitePool) -> sync::Arc<BackendState> {
     sync::Arc::new(backend_state)
 }
 
-async fn load_accounts_from_db(db: &sqlite::SqlitePool) -> HashSet<String> {
-    let mut accounts = HashSet::new();
+async fn load_accounts_from_db(db: &sqlite::SqlitePool) -> Vec<String> {
+    let mut accounts = Vec::new();
     if let Ok(rows) = sqlx::query!("SELECT name FROM accounts")
         .fetch_all(db)
         .await
     {
         for row in rows {
             if let Some(name) = row.name {
-                accounts.insert(name);
+                accounts.push(name);
             }
         }
     }
+    accounts.sort();
     accounts
 }
 
@@ -89,6 +90,18 @@ async fn add_account(
         .read()
         .unwrap()
         .names
+        .iter()
+        .any(|name| *name == new_name)
+    {
+        return StatusCode::OK;
+    }
+
+    if backend_state
+        .shared
+        .account_names
+        .read()
+        .unwrap()
+        .names
         .contains(&new_name)
     {
         return StatusCode::OK;
@@ -102,7 +115,8 @@ async fn add_account(
     {
         // Update in-memory cache
         let mut cache = backend_state.shared.account_names.write().unwrap();
-        cache.names.insert(new_name);
+        cache.names.push(new_name);
+        cache.names.sort();
         StatusCode::CREATED
     } else {
         StatusCode::INTERNAL_SERVER_ERROR
