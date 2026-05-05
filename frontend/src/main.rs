@@ -8,6 +8,8 @@ enum Route {
     Home {},
     #[route("/blog/:id")]
     Blog { id: i32 },
+    #[route("/settle")]
+    Settle {},
 }
 
 const FAVICON: Asset = asset!("/assets/favicon.ico");
@@ -141,6 +143,16 @@ pub fn Blog(id: i32) -> Element {
     }
 }
 
+#[component]
+pub fn Settle() -> Element {
+    rsx! {
+        div {
+            id: "settle",
+            h1 { "月次決算" }
+        }
+    }
+}
+
 /// Shared navbar component.
 #[component]
 fn Navbar() -> Element {
@@ -155,8 +167,11 @@ fn Navbar() -> Element {
                 to: Route::Blog { id: 1 },
                 "Blog"
             }
+            Link {
+                to: Route::Settle {},
+                "月次決算"
+            }
         }
-
         Outlet::<Route> {}
     }
 }
