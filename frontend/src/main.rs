@@ -21,7 +21,7 @@ fn main() {
 
 #[component]
 fn App() -> Element {
-    let accounts_resource = use_resource(move || async {
+    let mut accounts_resource = use_resource(move || async {
         if let Ok(response) = reqwest::get("http://127.0.0.1:3000/api/accounts").await {
             if let Ok(accounts) = response.json::<shared::AccountNames>().await {
                 return Some(accounts);
@@ -30,10 +30,45 @@ fn App() -> Element {
         None
     });
 
+    let mut new_account_name = use_signal(|| String::new());
+    let add_account = move |_| async move {
+        let name = new_account_name.read().clone();
+        if name.is_empty() {
+            return;
+        }
+
+        let client = reqwest::Client::new();
+        let res = client
+            .post("http://127.0.0.1:3000/api/accounts")
+            .json(&name)
+            .send()
+            .await;
+
+        if res.is_ok() {
+            new_account_name.set(String::new());
+            accounts_resource.restart();
+        }
+    };
+
     rsx! {
         document::Link { rel: "icon", href: FAVICON }
         document::Link { rel: "stylesheet", href: MAIN_CSS } document::Link { rel: "stylesheet", href: TAILWIND_CSS }
         Router::<Route> {}
+
+        // 入力フォーム
+        div { class: "flex gap-2 mb-6",
+            input {
+                class: "border p-2 rounded flex-1",
+                value: "{new_account_name}",
+                placeholder: "新しい勘定科目...",
+                oninput: move |evt| new_account_name.set(evt.value()),
+            }
+            button {
+                class: "bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600",
+                onclick: add_account,
+                "Add Account"
+            }
+        }
 
         match &*accounts_resource.value().read_unchecked() {
             Some(Some(accounts)) => rsx! {
