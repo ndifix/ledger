@@ -1,5 +1,5 @@
 // backend/src/main.rs
-use axum::{Json, Router, extract, routing::get};
+use axum::{Json, Router, extract, routing};
 use std::{collections::HashSet, sync};
 use tower_http::cors::CorsLayer;
 
@@ -7,7 +7,8 @@ use tower_http::cors::CorsLayer;
 async fn main() {
     let appstate = init_appstate();
     let app = Router::new()
-        .route("/api/accounts", get(get_accounts))
+        .route("/api/accounts", routing::get(get_accounts))
+        .route("/api/accounts", routing::post(add_account))
         .with_state(appstate)
         .layer(CorsLayer::permissive()); // フロントエンド(port 8080)からのアクセスを許可！
 
@@ -25,13 +26,6 @@ fn init_appstate() -> sync::Arc<shared::AppState> {
         }),
     };
 
-    {
-        let mut names = appstate.account_names.write().unwrap();
-        names.names.insert("食費".to_string());
-        names.names.insert("趣味".to_string());
-        names.names.insert("家賃".to_string());
-        names.names.insert("光熱費".to_string());
-    }
     sync::Arc::new(appstate)
 }
 
@@ -40,4 +34,20 @@ async fn get_accounts(
 ) -> Json<shared::AccountNames> {
     let account_names = state.account_names.read().unwrap();
     Json(account_names.clone())
+}
+
+async fn add_account(
+    extract::State(state): extract::State<sync::Arc<shared::AppState>>,
+    Json(new_name): Json<String>,
+) -> &'static str {
+    if new_name.trim().is_empty() {
+        return "Account name cannot be empty";
+    }
+
+    let mut account_names = state.account_names.write().unwrap();
+    if account_names.names.insert(new_name) {
+        "Account added successfully"
+    } else {
+        "Account already exists"
+    }
 }
