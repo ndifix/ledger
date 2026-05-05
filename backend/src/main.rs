@@ -1,15 +1,37 @@
 // backend/src/main.rs
-use axum::{Json, Router, extract, routing};
+use axum::{Json, Router, extract, http::StatusCode, routing};
+use sqlx::{self, sqlite};
 use std::{collections::HashSet, sync};
 use tower_http::cors::CorsLayer;
 
+struct BackendState {
+    shared: shared::AppState,
+    db: sqlite::SqlitePool,
+}
+
 #[tokio::main]
 async fn main() {
-    let appstate = init_appstate();
+    let db_url = "sqlite:ledger.db?mode=rwc";
+    let pool = sqlite::SqlitePoolOptions::new()
+        .connect(db_url)
+        .await
+        .expect("Could not connect to database");
+    sqlx::query(
+        r#"
+        CREATE TABLE IF NOT EXISTS accounts (
+            name TEXT PRIMARY KEY
+        );
+        "#,
+    )
+    .execute(&pool)
+    .await
+    .expect("Failed to create accounts table");
+
+    let backend_state = init_appstate(pool);
     let app = Router::new()
         .route("/api/accounts", routing::get(get_accounts))
         .route("/api/accounts", routing::post(add_account))
-        .with_state(appstate)
+        .with_state(backend_state)
         .layer(CorsLayer::permissive()); // フロントエンド(port 8080)からのアクセスを許可！
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000")
@@ -19,35 +41,56 @@ async fn main() {
     axum::serve(listener, app).await.unwrap();
 }
 
-fn init_appstate() -> sync::Arc<shared::AppState> {
-    let appstate = shared::AppState {
+fn init_appstate(db: sqlite::SqlitePool) -> sync::Arc<BackendState> {
+    let shared_state = shared::AppState {
         account_names: std::sync::RwLock::new(shared::AccountNames {
             names: HashSet::new(),
         }),
     };
+    let backend_state = BackendState {
+        shared: shared_state,
+        db,
+    };
 
-    sync::Arc::new(appstate)
+    sync::Arc::new(backend_state)
 }
 
 async fn get_accounts(
-    extract::State(state): extract::State<sync::Arc<shared::AppState>>,
+    extract::State(backend_state): extract::State<sync::Arc<BackendState>>,
 ) -> Json<shared::AccountNames> {
-    let account_names = state.account_names.read().unwrap();
+    let account_names = backend_state.shared.account_names.read().unwrap();
     Json(account_names.clone())
 }
 
 async fn add_account(
-    extract::State(state): extract::State<sync::Arc<shared::AppState>>,
+    extract::State(backend_state): extract::State<sync::Arc<BackendState>>,
     Json(new_name): Json<String>,
-) -> &'static str {
+) -> StatusCode {
     if new_name.trim().is_empty() {
-        return "Account name cannot be empty";
+        return StatusCode::OK;
+    }
+    if backend_state
+        .shared
+        .account_names
+        .read()
+        .unwrap()
+        .names
+        .contains(&new_name)
+    {
+        return StatusCode::OK;
     }
 
-    let mut account_names = state.account_names.write().unwrap();
-    if account_names.names.insert(new_name) {
-        "Account added successfully"
+    // Save to database
+    if sqlx::query!("INSERT INTO accounts (name) VALUES (?)", new_name)
+        .execute(&backend_state.db)
+        .await
+        .is_ok()
+    {
+        // Update in-memory cache
+        let mut cache = backend_state.shared.account_names.write().unwrap();
+        cache.names.insert(new_name);
+        StatusCode::CREATED
     } else {
-        "Account already exists"
+        StatusCode::INTERNAL_SERVER_ERROR
     }
 }
