@@ -1,5 +1,4 @@
 use dioxus::prelude::*;
-use reqwest::Response;
 
 #[derive(Debug, Clone, Routable, PartialEq)]
 #[rustfmt::skip]
