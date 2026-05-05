@@ -27,7 +27,7 @@ async fn main() {
     .await
     .expect("Failed to create accounts table");
 
-    let backend_state = init_appstate(pool);
+    let backend_state = tokio::join!(init_appstate(pool)).0;
     let app = Router::new()
         .route("/api/accounts", routing::get(get_accounts))
         .route("/api/accounts", routing::post(add_account))
@@ -41,11 +41,10 @@ async fn main() {
     axum::serve(listener, app).await.unwrap();
 }
 
-fn init_appstate(db: sqlite::SqlitePool) -> sync::Arc<BackendState> {
+async fn init_appstate(db: sqlite::SqlitePool) -> sync::Arc<BackendState> {
+    let accounts = load_accounts_from_db(&db).await;
     let shared_state = shared::AppState {
-        account_names: std::sync::RwLock::new(shared::AccountNames {
-            names: HashSet::new(),
-        }),
+        account_names: std::sync::RwLock::new(shared::AccountNames { names: accounts }),
     };
     let backend_state = BackendState {
         shared: shared_state,
@@ -53,6 +52,21 @@ fn init_appstate(db: sqlite::SqlitePool) -> sync::Arc<BackendState> {
     };
 
     sync::Arc::new(backend_state)
+}
+
+async fn load_accounts_from_db(db: &sqlite::SqlitePool) -> HashSet<String> {
+    let mut accounts = HashSet::new();
+    if let Ok(rows) = sqlx::query!("SELECT name FROM accounts")
+        .fetch_all(db)
+        .await
+    {
+        for row in rows {
+            if let Some(name) = row.name {
+                accounts.insert(name);
+            }
+        }
+    }
+    accounts
 }
 
 async fn get_accounts(
