@@ -1,4 +1,4 @@
-use sqlx::{self, sqlite};
+use sqlx::{self, Row, sqlite};
 use std::sync;
 
 pub async fn init_appstate(db_url: &str) -> sync::Arc<crate::BackendState> {
@@ -20,27 +20,25 @@ pub async fn initialize_db(db_url: &str) -> sqlite::SqlitePool {
     let db = sqlite::SqlitePool::connect(db_url)
         .await
         .expect("Failed to connect to database");
-    create_account_table(&db).await;
-    db
-}
 
-async fn create_account_table(pool: &sqlite::SqlitePool) {
-    sqlx::query(
-        "CREATE TABLE IF NOT EXISTS accounts (
-            name TEXT PRIMARY KEY
-        )",
-    )
-    .execute(pool)
-    .await
-    .expect("Failed to create accounts table");
+    sqlx::migrate!("../migrations")
+        .run(&db)
+        .await
+        .expect("Failed to run database migrations");
+    db
 }
 
 async fn load_accounts_from_db(db: &sqlite::SqlitePool) -> Vec<String> {
     let mut accounts = Vec::new();
-    if let Ok(rows) = sqlx::query!("SELECT name FROM accounts")
+    if let Ok(rows) = sqlx::query("SELECT name FROM accounts")
         .fetch_all(db)
         .await
     {
+        let rows = rows.into_iter().map(|row| {
+            let name: Option<String> = row.try_get("name").ok();
+            struct Row { name: Option<String> }
+            Row { name }
+        }).collect::<Vec<_>>();
         for row in rows {
             if let Some(name) = row.name {
                 accounts.push(name);

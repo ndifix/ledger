@@ -40,7 +40,8 @@ pub async fn add_account(
     }
 
     // Save to database
-    if sqlx::query!("INSERT INTO accounts (name) VALUES (?)", new_name)
+    let query = format!("INSERT INTO accounts (name) VALUES ('{}')", new_name.replace("'", "''"));
+    if sqlx::query(&query)
         .execute(&backend_state.db)
         .await
         .is_ok()
