@@ -105,8 +105,8 @@ fn Home() -> Element {
                     id: "accounts",
                     h2 { "Accounts:" }
                     ul {
-                        for name in &accounts.names {
-                            li { "{name}" }
+                        for entry in &accounts.entries {
+                            li { "{entry.name}" }
                         }
                     }
                 }

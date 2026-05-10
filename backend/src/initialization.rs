@@ -1,3 +1,4 @@
+use shared::AccountNames;
 use sqlx::{self, Row, sqlite};
 use std::sync;
 
@@ -6,7 +7,7 @@ pub async fn init_appstate(db_url: &str) -> sync::Arc<crate::BackendState> {
 
     let accounts = load_accounts_from_db(&db).await;
     let shared_state = shared::AppState {
-        account_names: sync::RwLock::new(shared::AccountNames { names: accounts }),
+        account_names: sync::RwLock::new(accounts),
     };
     let backend_state = crate::BackendState {
         shared: shared_state,
@@ -28,23 +29,25 @@ pub async fn initialize_db(db_url: &str) -> sqlite::SqlitePool {
     db
 }
 
-async fn load_accounts_from_db(db: &sqlite::SqlitePool) -> Vec<String> {
+async fn load_accounts_from_db(db: &sqlite::SqlitePool) -> AccountNames {
     let mut accounts = Vec::new();
-    if let Ok(rows) = sqlx::query("SELECT name FROM accounts")
+    if let Ok(rows) = sqlx::query("SELECT id, name FROM accounts")
         .fetch_all(db)
         .await
     {
-        let rows = rows.into_iter().map(|row| {
-            let name: Option<String> = row.try_get("name").ok();
-            struct Row { name: Option<String> }
-            Row { name }
-        }).collect::<Vec<_>>();
-        for row in rows {
-            if let Some(name) = row.name {
-                accounts.push(name);
-            }
-        }
+        let entries = rows
+            .into_iter()
+            .map(|row| {
+                if let Some(id) = row.try_get("id").ok()
+                    && let Some(name) = row.try_get("name").ok()
+                {
+                    Some(shared::AccountEntry { id, name })
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+        accounts = entries.into_iter().flatten().collect();
     }
-    accounts.sort();
-    accounts
+    AccountNames { entries: accounts }
 }

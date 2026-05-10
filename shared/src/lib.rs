@@ -9,5 +9,11 @@ pub struct AppState {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AccountNames {
-    pub names: Vec<String>,
+    pub entries: Vec<AccountEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AccountEntry {
+    pub id: i64,
+    pub name: String,
 }
