@@ -1,7 +1,7 @@
 # Justfile
 
 install-dx:
-    @which dx > /dev/null || (echo "Installing Dioxus CLI..." && cargo install dioxus-cli --version 0.7.7) || \
+    @which dx > /dev/null || (echo "Installing Dioxus CLI..." && cargo install dioxus-cli --version 0.7.7 --locked) || \
     (echo if install fails, run this first... &&\
     echo sudo apt install libssl-dev pkg-config)
 
